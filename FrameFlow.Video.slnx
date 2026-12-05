@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FrameFlow.Video.Api/FrameFlow.Video.Api.csproj" />
+    <Project Path="src/FrameFlow.Video.Application/FrameFlow.Video.Application.csproj" />
+    <Project Path="src/FrameFlow.Video.Domain/FrameFlow.Video.Domain.csproj" />
+    <Project Path="src/FrameFlow.Video.Infrastructure/FrameFlow.Video.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FrameFlow.Video.IntegrationTests/FrameFlow.Video.IntegrationTests.csproj" />
+    <Project Path="tests/FrameFlow.Video.UnitTests/FrameFlow.Video.UnitTests.csproj" />
+  </Folder>
+</Solution>
