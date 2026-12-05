@@ -2,6 +2,7 @@ using Amazon.S3;
 using FrameFlow.Video.Application.Common.Interfaces;
 using FrameFlow.Video.Application.Interfaces.Repositories;
 using FrameFlow.Video.Application.Interfaces.Services;
+using FrameFlow.Video.Infrastructure.Messaging;
 using FrameFlow.Video.Infrastructure.Persistence.Context;
 using FrameFlow.Video.Infrastructure.Persistence.Repositories;
 using FrameFlow.Video.Infrastructure.Services;
@@ -22,6 +23,9 @@ namespace FrameFlow.Video.Infrastructure.DependencyInjection
 
             services.Configure<StorageOptions>(config.GetSection(StorageOptions.Secao));
             services.AddSingleton<IAmazonS3>(sp => S3ClientFactory.Criar(sp.GetRequiredService<IOptions<StorageOptions>>().Value));
+
+            services.Configure<RabbitMqOptions>(config.GetSection(RabbitMqOptions.Secao));
+            services.AddSingleton<IEventPublisher, RabbitMqEventPublisher>();
 
             services.AddScoped<IVideoRepository, VideoRepository>();
             services.AddScoped<IStorageService, S3StorageService>();

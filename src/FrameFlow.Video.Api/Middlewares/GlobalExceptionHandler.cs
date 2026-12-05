@@ -41,6 +41,8 @@ namespace FrameFlow.Video.Api.Middlewares
                     (StatusCodes.Status413PayloadTooLarge, "Arquivo muito grande", "O tamanho da requisição excede o limite permitido."),
                 InvalidDataException or BadHttpRequestException =>
                     (StatusCodes.Status400BadRequest, "Dados inválidos", "A requisição é inválida."),
+                PublicacaoEventoException =>
+                    (StatusCodes.Status503ServiceUnavailable, "Serviço indisponível", "O upload foi recebido, mas o processamento não pôde ser solicitado no momento. Tente novamente mais tarde."),
                 ArmazenamentoException e when IndisponibilidadeArmazenamento(e) =>
                     (StatusCodes.Status503ServiceUnavailable, "Serviço indisponível", "O armazenamento de arquivos está temporariamente indisponível."),
                 _ =>

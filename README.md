@@ -157,6 +157,105 @@ Não há transação distribuída. A ordem é: validar, criar o agregado, **arma
 2. Se a persistência falhar após o armazenamento, a aplicação tenta excluir o objeto (compensação, com timeout próprio).
 3. Se a compensação também falhar, a falha é registrada em log e a exceção original da persistência é relançada. Pode restar um objeto órfão no bucket, que deve ser tratado por rotina de limpeza ou política de lifecycle.
 
+## Comunicação assíncrona (H09)
+
+Após o upload ser armazenado (S3) e persistido (PostgreSQL), a API publica o evento `ProcessamentoVideoSolicitado` no RabbitMQ. O processamento em si (consumer) não faz parte desta etapa.
+
+```
+POST /api/videos -> valida -> S3 -> PostgreSQL (Pendente) -> RabbitMQ (frameflow.events) -> 201
+```
+
+- `IEventPublisher` (Application) é implementado por `RabbitMqEventPublisher` (Infrastructure), registrado como singleton.
+- Uma única conexão e um único canal são reutilizados durante o ciclo de vida da aplicação; o acesso ao canal é serializado para suportar uploads concorrentes. Conexão e topologia têm recuperação automática, e conexão e canal são descartados no encerramento.
+
+### Configuração do RabbitMQ
+
+Seção `RabbitMq` (os valores padrão estão em `appsettings.json`, sem credenciais):
+
+| Chave | Valor padrão |
+|---|---|
+| `HostName` | `localhost` |
+| `Port` | `5672` |
+| `VirtualHost` | `frameflow` |
+| `UserName` / `Password` | **sem padrão**, defina externamente |
+| `Exchange` | `frameflow.events` |
+| `Queue` | `frameflow.video.processing` |
+| `RoutingKey` | `video.processamento.solicitado` |
+| `TimeoutSeconds` | `10` |
+
+User Secrets:
+
+```powershell
+dotnet user-secrets set "RabbitMq:UserName" "<usuario>" --project src/FrameFlow.Video.Api
+dotnet user-secrets set "RabbitMq:Password" "<senha>" --project src/FrameFlow.Video.Api
+```
+
+Variáveis de ambiente:
+
+```powershell
+$env:RabbitMq__UserName = "<usuario>"
+$env:RabbitMq__Password = "<senha>"
+```
+
+O virtual host `frameflow` precisa existir e o usuário precisa ter permissão nele. Não versione credenciais.
+
+### Topologia
+
+| Item | Valor |
+|---|---|
+| Virtual host | `frameflow` |
+| Exchange | `frameflow.events` (`topic`, durável) |
+| Routing key | `video.processamento.solicitado` |
+| Queue | `frameflow.video.processing` (durável) |
+| Binding | queue -> exchange com a routing key acima |
+
+Exchange, queue e binding são declarados pela API ao criar o canal.
+
+### Contrato do evento
+
+```json
+{
+  "eventId": "0b9f6c5e-1d7a-4c3e-9a55-6f2d8e1a7b10",
+  "eventVersion": 1,
+  "videoUniqueCode": "3f2b8c1e-6a4d-4c0e-9d57-1b2a3c4d5e6f",
+  "usuarioUniqueCode": "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f",
+  "storageKey": "<usuarioUniqueCode>/<videoUniqueCode>.mp4",
+  "nomeOriginal": "video.mp4",
+  "dataOcorrencia": "2025-01-01T12:00:00Z"
+}
+```
+
+JSON em camelCase, `ContentType` `application/json`, `MessageId` igual ao `eventId` e `dataOcorrencia` em UTC.
+
+### Publisher confirms e persistência
+
+- Publisher confirms habilitados: a publicação só é considerada bem-sucedida após a confirmação do broker.
+- `mandatory=true`: mensagem não roteada para nenhuma queue é tratada como falha.
+- Confirmação negativa (nack), timeout e broker indisponível também são falhas de publicação.
+- Mensagens são persistentes (`delivery_mode=2`) e a exchange e a queue são duráveis.
+
+### Validação pelo RabbitMQ Management
+
+1. Acesse o Management (por padrão `http://localhost:15672`) e entre com um usuário com acesso ao vhost `frameflow`.
+2. Em *Exchanges*, confirme `frameflow.events` (tipo `topic`, durável) e o binding para `frameflow.video.processing`.
+3. Faça um upload e verifique em *Queues* > `frameflow.video.processing` o aumento de *Ready*.
+4. Use *Get messages* (com *Nack message requeue true*) para inspecionar o corpo, `message_id`, `content_type` e `delivery_mode`.
+
+### Comportamento em caso de indisponibilidade
+
+Se a publicação falhar após o armazenamento e a persistência:
+
+- O erro é registrado em log com `EventId` e `VideoUniqueCode`.
+- O arquivo no S3 e o registro no banco são **preservados**; o status continua `Pendente`. Não há compensação de exclusão.
+- A API responde `503` com `ProblemDetails` e mensagem genérica, sem detalhes internos.
+- Quando o broker volta, a conexão é recuperada automaticamente e os próximos uploads voltam a publicar.
+
+### Limitações
+
+- **Publicação direta, sem Outbox:** não há atomicidade entre o banco e o broker. Um vídeo `Pendente` cujo evento falhou não é republicado automaticamente; é necessário reprocessamento manual ou a futura implementação de Outbox.
+- **Risco de duplicidade:** como o `503` ocorre depois da persistência, uma nova tentativa do cliente cria **outro** vídeo e outro evento (novos `videoUniqueCode` e `eventId`). Um evento também pode ser entregue mais de uma vez; os consumers futuros devem ser idempotentes (por exemplo, pelo `eventId`).
+- Consumers, Outbox e Inbox ainda não existem.
+
 ## Testes
 
 ```powershell
