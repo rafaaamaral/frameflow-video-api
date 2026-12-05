@@ -1,4 +1,5 @@
 using FrameFlow.Video.Application.Common.Interfaces;
+using FrameFlow.Video.Application.Events;
 using FrameFlow.Video.Application.Exceptions;
 using FrameFlow.Video.Application.Interfaces.Repositories;
 using FrameFlow.Video.Application.Interfaces.Services;
@@ -13,6 +14,7 @@ namespace FrameFlow.Video.Application.Services.Videos
     {
         private readonly IVideoRepository _videoRepository;
         private readonly IStorageService _storageService;
+        private readonly IEventPublisher _eventPublisher;
         private readonly IUsuarioLogadoService _usuarioLogadoService;
         private readonly UploadVideoOptions _options;
         private readonly ILogger<VideoService> _logger;
@@ -20,12 +22,14 @@ namespace FrameFlow.Video.Application.Services.Videos
         public VideoService(
             IVideoRepository videoRepository,
             IStorageService storageService,
+            IEventPublisher eventPublisher,
             IUsuarioLogadoService usuarioLogadoService,
             IOptions<UploadVideoOptions> options,
             ILogger<VideoService> logger)
         {
             _videoRepository = videoRepository;
             _storageService = storageService;
+            _eventPublisher = eventPublisher;
             _usuarioLogadoService = usuarioLogadoService;
             _options = options.Value;
             _logger = logger;
@@ -63,6 +67,25 @@ namespace FrameFlow.Video.Application.Services.Videos
             {
                 await CompensarArmazenamentoAsync(storageKey);
                 throw;
+            }
+
+            var evento = new ProcessamentoVideoSolicitado(
+                Guid.NewGuid(),
+                ProcessamentoVideoSolicitado.VersaoAtual,
+                video.UniqueCode,
+                usuarioUniqueCode.Value,
+                storageKey,
+                video.NomeOriginal,
+                DateTime.UtcNow);
+
+            try
+            {
+                await _eventPublisher.PublishAsync(evento, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Falha ao publicar o evento {EventId} do vídeo {VideoUniqueCode}. Arquivo e registro foram preservados com status Pendente.", evento.EventId, evento.VideoUniqueCode);
+                throw new PublicacaoEventoException("Falha ao publicar o evento de processamento do vídeo.", ex);
             }
 
             return new VideoCriadoModel(

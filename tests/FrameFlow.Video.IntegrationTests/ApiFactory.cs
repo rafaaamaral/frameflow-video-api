@@ -28,11 +28,13 @@ namespace FrameFlow.Video.IntegrationTests
 
         public Mock<IVideoRepository> Repositorio { get; } = new();
         public Mock<IStorageService> Storage { get; } = new();
+        public Mock<IEventPublisher> Publisher { get; } = new();
 
         public void Reiniciar()
         {
             Repositorio.Reset();
             Storage.Reset();
+            Publisher.Reset();
         }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -43,6 +45,8 @@ namespace FrameFlow.Video.IntegrationTests
                 services.RemoveAll<IStorageService>();
                 services.AddSingleton(Repositorio.Object);
                 services.AddSingleton(Storage.Object);
+                services.RemoveAll<IEventPublisher>();
+                services.AddSingleton(Publisher.Object);
             });
         }
 

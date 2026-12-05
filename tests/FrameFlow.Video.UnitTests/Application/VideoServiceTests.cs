@@ -18,6 +18,7 @@ namespace FrameFlow.Video.UnitTests.Application
 
         private readonly Mock<IVideoRepository> _repositorio = new();
         private readonly Mock<IStorageService> _storage = new();
+        private readonly Mock<IEventPublisher> _publisher = new();
         private readonly Mock<IUsuarioLogadoService> _usuario = new();
         private readonly Mock<ILogger<VideoService>> _logger = new();
         private readonly Guid _usuarioCode = Guid.NewGuid();
@@ -28,7 +29,7 @@ namespace FrameFlow.Video.UnitTests.Application
         }
 
         private VideoService CriarService(long limite = Limite) =>
-            new(_repositorio.Object, _storage.Object, _usuario.Object,
+            new(_repositorio.Object, _storage.Object, _publisher.Object, _usuario.Object,
                 Options.Create(new UploadVideoOptions { MaxFileSizeBytes = limite }), _logger.Object);
 
         private static ArquivoVideoModel Arquivo(byte[] dados, string nome = "video.mp4", string contentType = "video/mp4") =>
