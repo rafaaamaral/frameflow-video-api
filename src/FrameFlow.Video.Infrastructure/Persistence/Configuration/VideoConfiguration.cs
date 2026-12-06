@@ -19,7 +19,14 @@ namespace FrameFlow.Video.Infrastructure.Persistence.Configuration
             builder.Property(v => v.ContentType).IsRequired().HasMaxLength(VideoEntity.ContentTypeMaxLength);
             builder.Property(v => v.TamanhoBytes).IsRequired();
             builder.Property(v => v.StorageKey).IsRequired().HasMaxLength(VideoEntity.StorageKeyMaxLength);
+            builder.Property(v => v.StorageKeyZip).HasMaxLength(VideoEntity.StorageKeyMaxLength);
+            builder.Property(v => v.TotalFrames);
+            builder.Property(v => v.TamanhoZipBytes);
             builder.Property(v => v.Status).IsRequired().HasConversion<int>();
+            builder.Property(v => v.DataInicioProcessamento);
+            builder.Property(v => v.DataFimProcessamento);
+            builder.Property(v => v.CodigoErro).HasMaxLength(VideoEntity.CodigoErroMaxLength);
+            builder.Property(v => v.MensagemErro).HasMaxLength(VideoEntity.MensagemErroMaxLength);
             builder.Property(v => v.DataCriacao).IsRequired();
             builder.Property(v => v.DataAtualizacao).IsRequired();
 

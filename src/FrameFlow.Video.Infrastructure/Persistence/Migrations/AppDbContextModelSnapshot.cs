@@ -30,6 +30,10 @@ namespace FrameFlow.Video.Infrastructure.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("CodigoErro")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<string>("ContentType")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -40,6 +44,16 @@ namespace FrameFlow.Video.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime>("DataCriacao")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DataFimProcessamento")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DataInicioProcessamento")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("MensagemErro")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<string>("NomeOriginal")
                         .IsRequired()
@@ -54,8 +68,18 @@ namespace FrameFlow.Video.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<string>("StorageKeyZip")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<long>("TamanhoBytes")
                         .HasColumnType("bigint");
+
+                    b.Property<long?>("TamanhoZipBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("TotalFrames")
+                        .HasColumnType("integer");
 
                     b.Property<Guid>("UniqueCode")
                         .HasColumnType("uuid");

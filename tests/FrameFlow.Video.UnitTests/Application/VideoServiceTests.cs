@@ -349,6 +349,169 @@ namespace FrameFlow.Video.UnitTests.Application
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
         }
 
+        [Fact]
+        public async Task Listar_UsuarioAutenticado_RetornaVideosMapeados()
+        {
+            var video1 = CriarVideoPendente(Guid.NewGuid(), _usuarioCode);
+            var video2 = CriarVideoConcluido(Guid.NewGuid(), _usuarioCode);
+            _repositorio.Setup(r => r.ListarPorUsuarioAsync(_usuarioCode, It.IsAny<CancellationToken>()))
+                .ReturnsAsync([video2, video1]);
+
+            var resultado = await CriarService().ListarAsync(CancellationToken.None);
+
+            Assert.Equal(2, resultado.Count);
+            Assert.Equal(video2.UniqueCode, resultado[0].UniqueCode);
+            Assert.Equal("Concluido", resultado[0].Status);
+            Assert.Equal(video2.TotalFrames, resultado[0].TotalFrames);
+            Assert.Equal(video1.UniqueCode, resultado[1].UniqueCode);
+            Assert.Equal("Pendente", resultado[1].Status);
+        }
+
+        [Fact]
+        public async Task Listar_UsuarioAutenticado_SemVideos_RetornaListaVazia()
+        {
+            _repositorio.Setup(r => r.ListarPorUsuarioAsync(_usuarioCode, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new List<VideoEntity>());
+
+            var resultado = await CriarService().ListarAsync(CancellationToken.None);
+
+            Assert.Empty(resultado);
+        }
+
+        [Fact]
+        public async Task Obter_PorProprietario_RetornaVideo()
+        {
+            var uniqueCode = Guid.NewGuid();
+            var video = CriarVideoConcluido(uniqueCode, _usuarioCode);
+            _repositorio.Setup(r => r.ObterParaConsultaPorUniqueCodesAsync(uniqueCode, _usuarioCode, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(video);
+
+            var resultado = await CriarService().ObterAsync(uniqueCode, CancellationToken.None);
+
+            Assert.Equal(uniqueCode, resultado.UniqueCode);
+            Assert.Equal("Concluido", resultado.Status);
+            Assert.Equal(video.TamanhoZipBytes, resultado.TamanhoZipBytes);
+            Assert.Equal(video.MensagemErro, resultado.MensagemErro);
+        }
+
+        [Fact]
+        public async Task Obter_VideoInexistenteOuOutroProprietario_LancaVideoNaoEncontradoException()
+        {
+            var uniqueCode = Guid.NewGuid();
+            _repositorio.Setup(r => r.ObterParaConsultaPorUniqueCodesAsync(uniqueCode, _usuarioCode, It.IsAny<CancellationToken>()))
+                .ReturnsAsync((VideoEntity?)null);
+
+            await Assert.ThrowsAsync<VideoNaoEncontradoException>(() =>
+                CriarService().ObterAsync(uniqueCode, CancellationToken.None));
+        }
+
+        [Fact]
+        public async Task ObterDownloadZip_Concluido_UsaStorageKeyZipPersistida()
+        {
+            var uniqueCode = Guid.NewGuid();
+            var video = CriarVideoConcluido(uniqueCode, _usuarioCode);
+            var stream = new MemoryStream([1, 2, 3]);
+
+            _repositorio.Setup(r => r.ObterParaConsultaPorUniqueCodesAsync(uniqueCode, _usuarioCode, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(video);
+            _storage.Setup(s => s.ObterLeituraZipProcessadoAsync(video.StorageKeyZip!, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(stream);
+
+            var resultado = await CriarService().ObterDownloadZipAsync(uniqueCode, CancellationToken.None);
+
+            Assert.Same(stream, resultado.Conteudo);
+            Assert.Equal("application/zip", resultado.ContentType);
+            Assert.Equal($"{uniqueCode:D}.zip", resultado.NomeArquivo);
+            _storage.Verify(s => s.ObterLeituraZipProcessadoAsync(video.StorageKeyZip!, It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Theory]
+        [InlineData("Pendente")]
+        [InlineData("Processando")]
+        [InlineData("Erro")]
+        [InlineData("ConcluidoSemZip")]
+        public async Task ObterDownloadZip_StatusInvalidoOuSemStorageKeyZip_LancaVideoNaoConcluidoException(string cenario)
+        {
+            var uniqueCode = Guid.NewGuid();
+            var video = cenario switch
+            {
+                "Pendente" => CriarVideoPendente(uniqueCode, _usuarioCode),
+                "Processando" => CriarVideoProcessando(uniqueCode, _usuarioCode),
+                "Erro" => CriarVideoComErro(uniqueCode, _usuarioCode),
+                _ => CriarVideoConcluidoSemStorageKeyZip(uniqueCode, _usuarioCode)
+            };
+
+            _repositorio.Setup(r => r.ObterParaConsultaPorUniqueCodesAsync(uniqueCode, _usuarioCode, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(video);
+
+            await Assert.ThrowsAsync<VideoNaoConcluidoException>(() =>
+                CriarService().ObterDownloadZipAsync(uniqueCode, CancellationToken.None));
+
+            _storage.Verify(s => s.ObterLeituraZipProcessadoAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task MetodosConsulta_UsuarioNaoAutenticado_LancaUsuarioNaoAutenticadoException()
+        {
+            _usuario.SetupGet(u => u.UniqueCode).Returns((Guid?)null);
+            var service = CriarService();
+
+            await Assert.ThrowsAsync<UsuarioNaoAutenticadoException>(() => service.ListarAsync(CancellationToken.None));
+            await Assert.ThrowsAsync<UsuarioNaoAutenticadoException>(() => service.ObterAsync(Guid.NewGuid(), CancellationToken.None));
+            await Assert.ThrowsAsync<UsuarioNaoAutenticadoException>(() => service.ObterDownloadZipAsync(Guid.NewGuid(), CancellationToken.None));
+        }
+
+        [Fact]
+        public async Task ObterDownloadZip_PropagaFalhaDoStorage()
+        {
+            var uniqueCode = Guid.NewGuid();
+            var video = CriarVideoConcluido(uniqueCode, _usuarioCode);
+            var erro = new ArmazenamentoException("falha", new HttpRequestException("indisponivel"));
+
+            _repositorio.Setup(r => r.ObterParaConsultaPorUniqueCodesAsync(uniqueCode, _usuarioCode, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(video);
+            _storage.Setup(s => s.ObterLeituraZipProcessadoAsync(video.StorageKeyZip!, It.IsAny<CancellationToken>()))
+                .ThrowsAsync(erro);
+
+            var ex = await Assert.ThrowsAsync<ArmazenamentoException>(() =>
+                CriarService().ObterDownloadZipAsync(uniqueCode, CancellationToken.None));
+
+            Assert.Same(erro, ex);
+        }
+
+        private static VideoEntity CriarVideoPendente(Guid uniqueCode, Guid usuarioCode)
+        {
+            return VideoEntity.Criar(uniqueCode, usuarioCode, "video.mp4", "video/mp4", 1024, $"{usuarioCode:D}/{uniqueCode:D}.mp4");
+        }
+
+        private static VideoEntity CriarVideoProcessando(Guid uniqueCode, Guid usuarioCode)
+        {
+            var video = CriarVideoPendente(uniqueCode, usuarioCode);
+            video.IniciarProcessamento(DateTime.UtcNow.AddMinutes(-2));
+            return video;
+        }
+
+        private static VideoEntity CriarVideoConcluido(Guid uniqueCode, Guid usuarioCode)
+        {
+            var video = CriarVideoPendente(uniqueCode, usuarioCode);
+            video.ConcluirProcessamento($"{usuarioCode:D}/{uniqueCode:D}.zip", 10, 2048, DateTime.UtcNow.AddMinutes(-1));
+            return video;
+        }
+
+        private static VideoEntity CriarVideoConcluidoSemStorageKeyZip(Guid uniqueCode, Guid usuarioCode)
+        {
+            var video = CriarVideoConcluido(uniqueCode, usuarioCode);
+            typeof(VideoEntity).GetProperty(nameof(VideoEntity.StorageKeyZip))!.SetValue(video, null);
+            return video;
+        }
+
+        private static VideoEntity CriarVideoComErro(Guid uniqueCode, Guid usuarioCode)
+        {
+            var video = CriarVideoPendente(uniqueCode, usuarioCode);
+            video.FalharProcessamento("PROC-001", "erro", DateTime.UtcNow.AddMinutes(-1));
+            return video;
+        }
+
         private void NenhumEfeito()
         {
             _storage.Verify(s => s.EnviarAsync(It.IsAny<string>(), It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);

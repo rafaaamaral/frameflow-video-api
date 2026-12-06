@@ -11,6 +11,7 @@ namespace FrameFlow.Video.Application.Services.DependencyInjection
         public static IServiceCollection AddApplicationService(this IServiceCollection services)
         {
             services.AddScoped<IVideoService, VideoService>();
+            services.AddScoped<IProcessamentoVideoEventService, ProcessamentoVideoEventService>();
 
             return services;
         }

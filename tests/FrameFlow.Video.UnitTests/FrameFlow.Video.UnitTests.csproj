@@ -22,6 +22,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\FrameFlow.Video.Domain\FrameFlow.Video.Domain.csproj" />
     <ProjectReference Include="..\..\src\FrameFlow.Video.Application\FrameFlow.Video.Application.csproj" />
+    <ProjectReference Include="..\..\src\FrameFlow.Video.Infrastructure\FrameFlow.Video.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

@@ -10,6 +10,7 @@ using FrameFlow.Video.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace FrameFlow.Video.Infrastructure.DependencyInjection
@@ -25,7 +26,12 @@ namespace FrameFlow.Video.Infrastructure.DependencyInjection
             services.AddSingleton<IAmazonS3>(sp => S3ClientFactory.Criar(sp.GetRequiredService<IOptions<StorageOptions>>().Value));
 
             services.Configure<RabbitMqOptions>(config.GetSection(RabbitMqOptions.Secao));
+            var statusConsumerSection = config.GetSection(RabbitMqStatusConsumerOptions.Secao);
+            services.Configure<RabbitMqStatusConsumerOptions>(statusConsumerSection);
             services.AddSingleton<IEventPublisher, RabbitMqEventPublisher>();
+
+            if (statusConsumerSection.GetValue<bool>(nameof(RabbitMqStatusConsumerOptions.Enabled)))
+                services.AddHostedService<RabbitMqVideoStatusConsumer>();
 
             services.AddScoped<IVideoRepository, VideoRepository>();
             services.AddScoped<IStorageService, S3StorageService>();

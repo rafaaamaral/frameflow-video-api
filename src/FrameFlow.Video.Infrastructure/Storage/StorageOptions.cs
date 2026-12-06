@@ -10,6 +10,7 @@ namespace FrameFlow.Video.Infrastructure.Storage
         public string? SecretKey { get; set; }
         public bool ForcePathStyle { get; set; }
         public string OriginalBucket { get; set; } = string.Empty;
+        public string BucketProcessado { get; set; } = string.Empty;
         public int TimeoutSegundos { get; set; } = 60;
         public int MaxTentativas { get; set; } = 2;
     }

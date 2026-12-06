@@ -97,6 +97,70 @@ namespace FrameFlow.Video.Application.Services.Videos
                 video.DataCriacao);
         }
 
+        public async Task<IReadOnlyList<VideoConsultaModel>> ListarAsync(CancellationToken cancellationToken)
+        {
+            var usuarioUniqueCode = _usuarioLogadoService.UniqueCode;
+            if (usuarioUniqueCode is null || usuarioUniqueCode == Guid.Empty)
+                throw new UsuarioNaoAutenticadoException();
+
+            var videos = await _videoRepository.ListarPorUsuarioAsync(usuarioUniqueCode.Value, cancellationToken);
+            return videos.Select(ParaConsultaModel).ToList();
+        }
+
+        public async Task<VideoConsultaModel> ObterAsync(Guid uniqueCode, CancellationToken cancellationToken)
+        {
+            if (uniqueCode == Guid.Empty)
+                throw new ArquivoInvalidoException("O código único do vídeo é obrigatório.");
+
+            var usuarioUniqueCode = _usuarioLogadoService.UniqueCode;
+            if (usuarioUniqueCode is null || usuarioUniqueCode == Guid.Empty)
+                throw new UsuarioNaoAutenticadoException();
+
+            var video = await _videoRepository.ObterParaConsultaPorUniqueCodesAsync(uniqueCode, usuarioUniqueCode.Value, cancellationToken);
+            if (video is null)
+                throw new VideoNaoEncontradoException();
+
+            return ParaConsultaModel(video);
+        }
+
+        public async Task<VideoDownloadModel> ObterDownloadZipAsync(Guid uniqueCode, CancellationToken cancellationToken)
+        {
+            if (uniqueCode == Guid.Empty)
+                throw new ArquivoInvalidoException("O código único do vídeo é obrigatório.");
+
+            var usuarioUniqueCode = _usuarioLogadoService.UniqueCode;
+            if (usuarioUniqueCode is null || usuarioUniqueCode == Guid.Empty)
+                throw new UsuarioNaoAutenticadoException();
+
+            var video = await _videoRepository.ObterParaConsultaPorUniqueCodesAsync(uniqueCode, usuarioUniqueCode.Value, cancellationToken);
+            if (video is null)
+                throw new VideoNaoEncontradoException();
+
+            if (video.Status != FrameFlow.Video.Domain.Aggregates.Videos.StatusVideo.Concluido || string.IsNullOrWhiteSpace(video.StorageKeyZip))
+                throw new VideoNaoConcluidoException();
+
+            var stream = await _storageService.ObterLeituraZipProcessadoAsync(video.StorageKeyZip, cancellationToken);
+            return new VideoDownloadModel(stream, "application/zip", $"{video.UniqueCode:D}.zip");
+        }
+
+        private static VideoConsultaModel ParaConsultaModel(VideoEntity video)
+        {
+            return new VideoConsultaModel(
+                video.UniqueCode,
+                video.NomeOriginal,
+                video.ContentType,
+                video.TamanhoBytes,
+                video.Status.ToString(),
+                video.DataCriacao,
+                video.DataAtualizacao,
+                video.DataInicioProcessamento,
+                video.DataFimProcessamento,
+                video.TotalFrames,
+                video.TamanhoZipBytes,
+                video.CodigoErro,
+                video.MensagemErro);
+        }
+
         private async Task CompensarArmazenamentoAsync(string storageKey)
         {
             try
