@@ -18,6 +18,44 @@ namespace FrameFlow.Video.Api.Controllers
             _videoService = videoService;
         }
 
+        [HttpGet]
+        [Produces("application/json")]
+        [ProducesResponseType(typeof(IReadOnlyList<VideoConsultaModel>), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> Listar(CancellationToken cancellationToken)
+        {
+            var resultado = await _videoService.ListarAsync(cancellationToken);
+            return Ok(resultado);
+        }
+
+        [HttpGet("{uniqueCode:guid}")]
+        [Produces("application/json")]
+        [ProducesResponseType(typeof(VideoConsultaModel), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> Obter(Guid uniqueCode, CancellationToken cancellationToken)
+        {
+            var resultado = await _videoService.ObterAsync(uniqueCode, cancellationToken);
+            return Ok(resultado);
+        }
+
+        [HttpGet("{uniqueCode:guid}/download")]
+        [Produces("application/zip")]
+        [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
+        public async Task<IActionResult> Download(Guid uniqueCode, CancellationToken cancellationToken)
+        {
+            var resultado = await _videoService.ObterDownloadZipAsync(uniqueCode, cancellationToken);
+            HttpContext.Response.RegisterForDispose(resultado.Conteudo);
+            return File(resultado.Conteudo, resultado.ContentType, resultado.NomeArquivo);
+        }
+
         /// <summary>Envia um vídeo (MP4, MOV, AVI ou MKV) para processamento.</summary>
         /// <param name="file">Arquivo de vídeo (campo multipart "file").</param>
         /// <param name="cancellationToken"></param>

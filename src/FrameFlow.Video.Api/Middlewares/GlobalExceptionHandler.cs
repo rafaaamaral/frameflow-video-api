@@ -31,6 +31,10 @@ namespace FrameFlow.Video.Api.Middlewares
                     (StatusCodes.Status400BadRequest, "Dados inválidos", exception.Message),
                 UsuarioNaoAutenticadoException =>
                     (StatusCodes.Status401Unauthorized, "Não autorizado", exception.Message),
+                VideoNaoEncontradoException =>
+                    (StatusCodes.Status404NotFound, "Não encontrado", exception.Message),
+                VideoNaoConcluidoException =>
+                    (StatusCodes.Status409Conflict, "Conflito", exception.Message),
                 ArquivoExcedeLimiteException =>
                     (StatusCodes.Status413PayloadTooLarge, "Arquivo muito grande", exception.Message),
                 FormatoNaoSuportadoException =>
